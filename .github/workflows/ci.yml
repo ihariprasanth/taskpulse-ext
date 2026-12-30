@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate manifest.json
+        run: python -c "import json; m=json.load(open('manifest.json')); assert m['manifest_version']==3; assert m['name'] and m['background']['service_worker']"
+      - name: Syntax check JS modules
+        run: node --check src/core/task_logic.js && node --check background.js && node --check popup.js
+      - name: Run unit tests
+        run: node --test tests/task_logic.test.js
+      - name: Verify packaging script
+        run: python scripts/package_extension.py

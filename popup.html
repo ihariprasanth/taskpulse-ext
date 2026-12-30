@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskPulse — Real-Time To-Do Monitor</title>
+  <link rel="stylesheet" href="./popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="pulse-logo" aria-hidden="true"></span>
+        <div>
+          <h1>TaskPulse</h1>
+          <span id="monitorStatus" class="status-text">Monitoring live</span>
+        </div>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button type="button" class="tab active" data-view="tasks" role="tab" aria-selected="true">Tasks</button>
+        <button type="button" class="tab" data-view="stats" role="tab" aria-selected="false">Stats</button>
+        <button type="button" class="tab" data-view="guard" role="tab" aria-selected="false">Guard</button>
+      </div>
+    </header>
+
+    <div id="focusBanner" class="focus-banner" hidden>
+      <div class="focus-info">
+        <span class="focus-label">FOCUS ACTIVE</span>
+        <div id="focusTaskTitle" class="focus-title">—</div>
+      </div>
+      <div class="focus-right">
+        <span id="focusCountdown" class="focus-timer">25:00</span>
+        <button type="button" id="btnFinishFocus" class="icon-btn ok" title="Complete task & finish focus">✓</button>
+        <button type="button" id="btnStopFocus" class="icon-btn" title="Stop focus session">■</button>
+      </div>
+    </div>
+
+    <!-- TASKS VIEW -->
+    <main id="view-tasks" class="view active">
+      <form id="addTaskForm" class="add-form">
+        <div class="add-row-main">
+          <input id="taskTitle" type="text" maxlength="140" placeholder="Add a task to monitor…" required />
+          <button type="submit" class="btn-add" title="Add task">+ Add</button>
+        </div>
+        <div class="add-row-meta">
+          <select id="taskTag" aria-label="Category">
+            <option value="Coding">Coding</option>
+            <option value="Study">Study</option>
+            <option value="Work">Work</option>
+            <option value="Urgent">Urgent</option>
+            <option value="Personal">Personal</option>
+          </select>
+          <select id="taskPriority" aria-label="Priority">
+            <option value="high">High</option>
+            <option value="medium" selected>Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <input id="taskEst" type="number" min="5" max="240" step="5" value="25" title="Estimated focus minutes" aria-label="Minutes" />
+          <input id="taskDue" type="datetime-local" aria-label="Due date and time" title="Due date & time" />
+        </div>
+        <input id="taskUrl" class="url-input" type="text" placeholder="Optional link (e.g. leetcode.com/problems/…)" aria-label="Optional task URL" />
+      </form>
+
+      <div class="filter-bar">
+        <button type="button" class="chip active" data-filter="all">All <span id="cntAll">0</span></button>
+        <button type="button" class="chip chip-over" data-filter="overdue">Overdue <span id="cntOver">0</span></button>
+        <button type="button" class="chip chip-soon" data-filter="due_soon">Due Soon <span id="cntSoon">0</span></button>
+        <button type="button" class="chip chip-done" data-filter="done">Done <span id="cntDone">0</span></button>
+      </div>
+
+      <div id="taskList" class="task-list" aria-live="polite"></div>
+    </main>
+
+    <!-- STATS VIEW -->
+    <section id="view-stats" class="view" hidden>
+      <div class="stats-top">
+        <div class="ring-card">
+          <svg viewBox="0 0 88 88" width="88" height="88" class="ring-svg" aria-hidden="true">
+            <circle cx="44" cy="44" r="36" class="ring-bg" />
+            <circle cx="44" cy="44" r="36" id="ringFill" class="ring-fill" />
+          </svg>
+          <div class="ring-center">
+            <strong id="statPct">0%</strong>
+            <span>Done</span>
+          </div>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi"><span class="kpi-val" id="statStreak">0d</span><span class="kpi-lbl">Streak</span></div>
+          <div class="kpi"><span class="kpi-val" id="statFocusMin">0m</span><span class="kpi-lbl">Focus Today</span></div>
+          <div class="kpi"><span class="kpi-val bad" id="statOverdue">0</span><span class="kpi-lbl">Overdue</span></div>
+          <div class="kpi"><span class="kpi-val ok" id="statDone">0</span><span class="kpi-lbl">Completed</span></div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <h3>7-Day Task Completions</h3>
+        <div id="weekBars" class="week-bars"></div>
+      </div>
+
+      <div class="chart-card demo-hint-box" id="webDemoHint" hidden>
+        <strong>Web Preview Mode</strong> — Data is saved locally in your browser's <code>localStorage</code>. Install the unpacked Chrome extension for live toolbar badge counters, background <code>chrome.alarms</code>, desktop alerts &amp; active-tab drift detection.
+      </div>
+    </section>
+
+    <!-- GUARD VIEW -->
+    <section id="view-guard" class="view" hidden>
+      <div class="setting-row">
+        <div>
+          <strong>Desktop Notifications</strong>
+          <p>Alert when a task is due in 15m or overdue (with Done / Snooze buttons).</p>
+        </div>
+        <label class="switch">
+          <input id="optNotif" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="setting-row">
+        <div>
+          <strong>Tab-Drift Focus Guard</strong>
+          <p>Warn locally when switching to distraction sites during a focus session.</p>
+        </div>
+        <label class="switch">
+          <input id="optTabGuard" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="chart-card">
+        <h3>Distraction Domains (1 per line)</h3>
+        <textarea id="distractList" rows="5" spellcheck="false" placeholder="youtube.com&#10;instagram.com"></textarea>
+        <div class="btn-row">
+          <button type="button" id="btnSaveGuard" class="btn-primary-sm">Save Rules</button>
+          <span id="guardSavedMsg" class="saved-msg"></span>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <h3>Backup &amp; Maintenance</h3>
+        <div class="btn-row">
+          <button type="button" id="btnExport" class="btn-ghost-sm">Export JSON</button>
+          <label class="btn-ghost-sm file-lbl">Import JSON<input id="inputImport" type="file" accept=".json" hidden /></label>
+          <button type="button" id="btnClearDone" class="btn-danger-sm">Clear Done</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./popup.js"></script>
+</body>
+</html>
