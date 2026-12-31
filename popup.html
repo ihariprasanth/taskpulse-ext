@@ -30,10 +30,12 @@
       </div>
       <div class="focus-right">
         <span id="focusCountdown" class="focus-timer">25:00</span>
-        <button type="button" id="btnFinishFocus" class="icon-btn ok" title="Complete task & finish focus">✓</button>
-        <button type="button" id="btnStopFocus" class="icon-btn" title="Stop focus session">■</button>
+        <button type="button" id="btnFinishFocus" class="icon-btn ok" title="Complete task &amp; finish focus" aria-label="Complete focused task">✓</button>
+        <button type="button" id="btnStopFocus" class="icon-btn" title="Stop focus session" aria-label="Stop focus session">■</button>
       </div>
     </div>
+
+    <div id="errorBanner" class="error-banner" role="alert" hidden></div>
 
     <!-- TASKS VIEW -->
     <main id="view-tasks" class="view active">
@@ -55,11 +57,31 @@
             <option value="medium" selected>Medium</option>
             <option value="low">Low</option>
           </select>
+          <select id="taskRecurrence" aria-label="Repeat" title="Recurrence">
+            <option value="none">Once</option>
+            <option value="daily">Daily</option>
+            <option value="weekdays">Weekdays</option>
+            <option value="weekly">Weekly</option>
+          </select>
           <input id="taskEst" type="number" min="5" max="240" step="5" value="25" title="Estimated focus minutes" aria-label="Minutes" />
-          <input id="taskDue" type="datetime-local" aria-label="Due date and time" title="Due date & time" />
         </div>
-        <input id="taskUrl" class="url-input" type="text" placeholder="Optional link (e.g. leetcode.com/problems/…)" aria-label="Optional task URL" />
+        <div class="add-row-due">
+          <input id="taskDue" type="datetime-local" aria-label="Due date and time" title="Due date &amp; time" />
+          <input id="taskUrl" class="url-input" type="text" placeholder="Optional link (e.g. github.com/…)" aria-label="Optional task URL" />
+        </div>
       </form>
+
+      <div class="search-row">
+        <input id="taskSearch" type="search" placeholder="Search tasks…" aria-label="Search tasks" />
+        <select id="filterTag" aria-label="Filter by category">
+          <option value="all">All Tags</option>
+          <option value="Coding">Coding</option>
+          <option value="Study">Study</option>
+          <option value="Work">Work</option>
+          <option value="Urgent">Urgent</option>
+          <option value="Personal">Personal</option>
+        </select>
+      </div>
 
       <div class="filter-bar">
         <button type="button" class="chip active" data-filter="all">All <span id="cntAll">0</span></button>
@@ -98,7 +120,7 @@
       </div>
 
       <div class="chart-card demo-hint-box" id="webDemoHint" hidden>
-        <strong>Web Preview Mode</strong> — Data is saved locally in your browser's <code>localStorage</code>. Install the unpacked Chrome extension for live toolbar badge counters, background <code>chrome.alarms</code>, desktop alerts &amp; active-tab drift detection.
+        <strong>Web Preview Mode</strong> — Data is saved in your browser's <code>localStorage</code>. Install the Chrome extension for toolbar badges, <code>chrome.alarms</code>, desktop alerts, shortcut <code>Alt+Shift+T</code>, and tab-drift guard.
       </div>
     </section>
 
@@ -107,7 +129,7 @@
       <div class="setting-row">
         <div>
           <strong>Desktop Notifications</strong>
-          <p>Alert when a task is due in 15m or overdue (with Done / Snooze buttons).</p>
+          <p>Alert when a task is due in 15m or overdue (Done / Snooze 15m).</p>
         </div>
         <label class="switch">
           <input id="optNotif" type="checkbox" checked />
@@ -118,7 +140,7 @@
       <div class="setting-row">
         <div>
           <strong>Tab-Drift Focus Guard</strong>
-          <p>Warn locally when switching to distraction sites during a focus session.</p>
+          <p>Warn locally when switching to distraction sites during Focus.</p>
         </div>
         <label class="switch">
           <input id="optTabGuard" type="checkbox" checked />
@@ -128,7 +150,7 @@
 
       <div class="chart-card">
         <h3>Distraction Domains (1 per line)</h3>
-        <textarea id="distractList" rows="5" spellcheck="false" placeholder="youtube.com&#10;instagram.com"></textarea>
+        <textarea id="distractList" rows="4" spellcheck="false" placeholder="youtube.com&#10;instagram.com"></textarea>
         <div class="btn-row">
           <button type="button" id="btnSaveGuard" class="btn-primary-sm">Save Rules</button>
           <span id="guardSavedMsg" class="saved-msg"></span>
@@ -142,8 +164,14 @@
           <label class="btn-ghost-sm file-lbl">Import JSON<input id="inputImport" type="file" accept=".json" hidden /></label>
           <button type="button" id="btnClearDone" class="btn-danger-sm">Clear Done</button>
         </div>
+        <p class="version-note">TaskPulse v1.1.0 · Shortcut: <code>Alt+Shift+T</code> · Local storage only</p>
       </div>
     </section>
+
+    <div id="undoToast" class="toast" role="status" aria-live="polite" hidden>
+      <span id="toastText">Task deleted</span>
+      <button type="button" id="btnUndo" class="toast-btn">Undo</button>
+    </div>
   </div>
 
   <script type="module" src="./popup.js"></script>

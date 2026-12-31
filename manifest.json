@@ -1,8 +1,11 @@
 {
   "manifest_version": 3,
   "name": "TaskPulse — Real-Time To-Do Monitor",
-  "version": "1.0.0",
-  "description": "Real-time to-do task monitor with live badge counters, due/overdue desktop notifications, focus timer, local tab-drift alerts, and daily streak stats.",
+  "short_name": "TaskPulse",
+  "version": "1.1.0",
+  "minimum_chrome_version": "116",
+  "description": "Production real-time to-do monitor with recurring tasks, live badge counters, due/overdue desktop alerts, focus timer, and local tab-drift guard.",
+  "homepage_url": "https://ihariprasanth.github.io/taskpulse-ext/",
   "permissions": [
     "storage",
     "alarms",
@@ -15,11 +18,20 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "TaskPulse — To-Do Monitor",
+    "default_title": "TaskPulse — To-Do Monitor (Alt+Shift+T)",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+T",
+        "mac": "Alt+Shift+T"
+      },
+      "description": "Open TaskPulse popup"
     }
   },
   "icons": {

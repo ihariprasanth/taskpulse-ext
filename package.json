@@ -1,11 +1,15 @@
 {
   "name": "taskpulse-ext",
-  "version": "1.0.0",
-  "description": "Real-time To-Do Monitor & Focus Guard Chrome Extension (Manifest V3)",
+  "version": "1.1.0",
+  "description": "Production real-time To-Do Monitor & Focus Guard Chrome Extension (Manifest V3)",
   "type": "module",
   "scripts": {
     "test": "node --test tests/task_logic.test.js",
     "check": "node --check src/core/task_logic.js && node --check background.js && node --check popup.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ihariprasanth/taskpulse-ext.git"
   },
   "license": "MIT"
 }

@@ -1,19 +1,30 @@
 import {
   DEFAULT_DISTRACTIONS,
+  SCHEMA_VERSION,
   classifyTaskStatus,
+  completeTaskWithRecurrence,
   computeDailyStats,
   createTaskId,
+  filterTasks,
   localDateKey,
+  migrateState,
+  normalizeRecurrence,
   normalizeUrl,
+  sanitizeTaskPatch,
   snoozeTask,
-  sortTasks,
   validateImportPayload,
 } from "./src/core/task_logic.js";
 
-// Seamless storage adapter: uses chrome.storage.local inside the extension,
-// and falls back to localStorage when previewed in the GitHub Pages web demo.
 const IS_EXTENSION = typeof chrome !== "undefined" && Boolean(chrome.storage && chrome.storage.local);
 const STORAGE_KEY = "taskpulse_web_state_v1";
+
+function toLocalInputValue(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 function buildSeedTasks() {
   const now = Date.now();
@@ -27,6 +38,7 @@ function buildSeedTasks() {
       priority: "high",
       dueAt: new Date(now - 20 * min).toISOString(),
       estMinutes: 25,
+      recurrence: "none",
       url: "https://github.com/ihariprasanth/taskpulse-ext",
       completed: false,
       createdAt: now - 3 * hr,
@@ -42,6 +54,7 @@ function buildSeedTasks() {
       priority: "high",
       dueAt: new Date(now + 11 * min).toISOString(),
       estMinutes: 45,
+      recurrence: "daily",
       url: "https://leetcode.com/problemset/",
       completed: false,
       createdAt: now - 2 * hr,
@@ -57,6 +70,7 @@ function buildSeedTasks() {
       priority: "medium",
       dueAt: new Date(now + 4 * hr).toISOString(),
       estMinutes: 30,
+      recurrence: "weekdays",
       url: "",
       completed: false,
       createdAt: now - hr,
@@ -72,6 +86,7 @@ function buildSeedTasks() {
       priority: "low",
       dueAt: new Date(now - hr).toISOString(),
       estMinutes: 10,
+      recurrence: "none",
       url: "",
       completed: true,
       createdAt: now - 6 * hr,
@@ -83,20 +98,53 @@ function buildSeedTasks() {
   ];
 }
 
-const DEFAULT_STATE = () => ({
-  tasks: IS_EXTENSION ? [] : buildSeedTasks(),
-  activeFocus: null,
-  focusLog: IS_EXTENSION ? {} : { [localDateKey()]: 1500 },
-  settings: {
-    notificationsEnabled: true,
-    tabGuardEnabled: true,
-    distractionSites: [...DEFAULT_DISTRACTIONS],
-  },
-});
+const DEFAULT_STATE = () =>
+  migrateState({
+    schemaVersion: SCHEMA_VERSION,
+    tasks: IS_EXTENSION ? [] : buildSeedTasks(),
+    activeFocus: null,
+    focusLog: IS_EXTENSION ? {} : { [localDateKey()]: 1500 },
+    settings: {
+      notificationsEnabled: true,
+      tabGuardEnabled: true,
+      distractionSites: [...DEFAULT_DISTRACTIONS],
+    },
+  });
+
+function showError(msg) {
+  const el = document.getElementById("errorBanner");
+  if (!el) return;
+  el.textContent = msg;
+  el.hidden = false;
+  setTimeout(() => {
+    el.hidden = true;
+  }, 4000);
+}
+
+let undoTimer = null;
+let lastDeleted = null;
+
+function showUndoToast(label, deletedTask, index) {
+  lastDeleted = { task: deletedTask, index };
+  const toast = document.getElementById("undoToast");
+  document.getElementById("toastText").textContent = label;
+  toast.hidden = false;
+  if (undoTimer) clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => {
+    toast.hidden = true;
+    lastDeleted = null;
+  }, 5000);
+}
 
 async function loadState() {
   if (IS_EXTENSION) {
-    return chrome.storage.local.get(DEFAULT_STATE());
+    try {
+      const raw = await chrome.storage.local.get(DEFAULT_STATE());
+      return migrateState(raw);
+    } catch (err) {
+      showError("Could not read Chrome storage.");
+      return DEFAULT_STATE();
+    }
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -105,7 +153,7 @@ async function loadState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
       return seed;
     }
-    return { ...DEFAULT_STATE(), ...JSON.parse(raw) };
+    return migrateState(JSON.parse(raw));
   } catch {
     return DEFAULT_STATE();
   }
@@ -113,17 +161,29 @@ async function loadState() {
 
 async function saveState(patch) {
   const cur = await loadState();
-  const next = { ...cur, ...patch };
+  const next = migrateState({ ...cur, ...patch });
   if (IS_EXTENSION) {
-    await chrome.storage.local.set(patch);
+    try {
+      await chrome.storage.local.set(patch);
+    } catch (err) {
+      showError("Storage limit reached or write failed.");
+      throw err;
+    }
   } else {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      showError("Browser storage write failed.");
+    }
   }
   return next;
 }
 
 let state = DEFAULT_STATE();
 let activeFilter = "all";
+let searchQuery = "";
+let filterTag = "all";
+let editingTaskId = null;
 let tickTimer = null;
 
 function esc(s) {
@@ -156,7 +216,7 @@ function renderFocusBanner() {
   if (!focus || focus.endsAt <= now) {
     banner.hidden = true;
     statusEl.textContent = IS_EXTENSION ? "Monitoring live" : "Interactive preview";
-    statusEl.style.color = "var(--ok)";
+    statusEl.style.color = "var(--muted)";
     return;
   }
   const remSec = Math.max(0, Math.floor((focus.endsAt - now) / 1000));
@@ -166,40 +226,74 @@ function renderFocusBanner() {
   document.getElementById("focusCountdown").textContent = `${mm}:${ss}`;
   banner.hidden = false;
   statusEl.textContent = `Focus ${mm}:${ss}`;
-  statusEl.style.color = "#38bdf8";
+  statusEl.style.color = "var(--primary)";
 }
 
 function renderTasks() {
   const now = Date.now();
-  const sorted = sortTasks(state.tasks, now);
-  const cntOver = sorted.filter((t) => classifyTaskStatus(t, now) === "overdue").length;
-  const cntSoon = sorted.filter((t) => classifyTaskStatus(t, now) === "due_soon").length;
-  const cntDone = sorted.filter((t) => t.completed).length;
+  const cntOver = state.tasks.filter((t) => classifyTaskStatus(t, now) === "overdue").length;
+  const cntSoon = state.tasks.filter((t) => classifyTaskStatus(t, now) === "due_soon").length;
+  const cntDone = state.tasks.filter((t) => t.completed).length;
 
-  document.getElementById("cntAll").textContent = String(sorted.length);
+  document.getElementById("cntAll").textContent = String(state.tasks.length);
   document.getElementById("cntOver").textContent = String(cntOver);
   document.getElementById("cntSoon").textContent = String(cntSoon);
   document.getElementById("cntDone").textContent = String(cntDone);
 
-  const visible = sorted.filter((t) => {
-    const st = classifyTaskStatus(t, now);
-    if (activeFilter === "overdue") return st === "overdue";
-    if (activeFilter === "due_soon") return st === "due_soon";
-    if (activeFilter === "done") return st === "done";
-    return true;
-  });
+  const visible = filterTasks(
+    state.tasks,
+    { status: activeFilter, query: searchQuery, tag: filterTag },
+    now
+  );
 
   const list = document.getElementById("taskList");
   if (visible.length === 0) {
-    list.innerHTML = `<div class="empty">No tasks match this view. Add one above to start monitoring!</div>`;
+    list.innerHTML = `<div class="empty">No tasks match this filter. Add a task above or clear search.</div>`;
     return;
   }
 
   list.innerHTML = visible
     .map((t) => {
+      if (editingTaskId === t.id) {
+        const rec = normalizeRecurrence(t.recurrence);
+        return `
+          <article class="task-card">
+            <form class="edit-form" data-edit-id="${esc(t.id)}">
+              <input name="title" type="text" maxlength="140" value="${esc(t.title)}" required />
+              <div class="edit-grid">
+                <select name="tag">
+                  ${["Coding", "Study", "Work", "Urgent", "Personal"].map((g) => `<option value="${g}" ${t.tag === g ? "selected" : ""}>${g}</option>`).join("")}
+                </select>
+                <select name="priority">
+                  ${["high", "medium", "low"].map((p) => `<option value="${p}" ${t.priority === p ? "selected" : ""}>${p[0].toUpperCase() + p.slice(1)}</option>`).join("")}
+                </select>
+                <select name="recurrence">
+                  <option value="none" ${rec === "none" ? "selected" : ""}>Once</option>
+                  <option value="daily" ${rec === "daily" ? "selected" : ""}>Daily</option>
+                  <option value="weekdays" ${rec === "weekdays" ? "selected" : ""}>Weekdays</option>
+                  <option value="weekly" ${rec === "weekly" ? "selected" : ""}>Weekly</option>
+                </select>
+              </div>
+              <div class="add-row-due">
+                <input name="dueAt" type="datetime-local" value="${esc(toLocalInputValue(t.dueAt))}" />
+                <input name="estMinutes" type="number" min="5" max="240" step="5" value="${Number(t.estMinutes) || 25}" />
+              </div>
+              <input name="url" type="text" value="${esc(t.url || "")}" placeholder="Optional link" />
+              <div class="edit-actions">
+                <button type="button" class="mini-btn" data-action="cancel-edit" data-id="${esc(t.id)}">Cancel</button>
+                <button type="submit" class="btn-primary-sm">Save</button>
+              </div>
+            </form>
+          </article>
+        `;
+      }
+
       const st = classifyTaskStatus(t, now);
-      const dueBadgeClass = st === "overdue" ? "due-overdue" : st === "due_soon" ? "due-due_soon" : st === "upcoming" ? "due-upcoming" : "";
+      const dueBadgeClass =
+        st === "overdue" ? "due-overdue" : st === "due_soon" ? "due-due_soon" : st === "upcoming" ? "due-upcoming" : "";
       const dueLabel = formatDueRelative(t, now);
+      const rec = normalizeRecurrence(t.recurrence);
+      const recurBadge = rec !== "none" ? `<span class="badge recur">↻ ${esc(rec)}</span>` : "";
       const driftBadge = (t.distractions || 0) > 0 ? `<span class="badge drift">${t.distractions} drift</span>` : "";
       const linkBtn = t.url
         ? `<a class="mini-btn" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>`
@@ -220,6 +314,7 @@ function renderTasks() {
                 <span class="badge">${esc(t.tag || "Work")}</span>
                 <span class="badge prio-${esc(t.priority)}">${esc(t.priority)}</span>
                 <span class="badge ${dueBadgeClass}">${esc(dueLabel)}</span>
+                ${recurBadge}
                 ${driftBadge}
               </div>
             </div>
@@ -227,6 +322,7 @@ function renderTasks() {
           <div class="task-actions">
             ${focusBtn}
             ${snoozeBtn}
+            <button type="button" class="mini-btn" data-action="edit" data-id="${esc(t.id)}">Edit</button>
             ${linkBtn}
             <button type="button" class="mini-btn del" data-action="delete" data-id="${esc(t.id)}">Delete</button>
           </div>
@@ -299,20 +395,15 @@ async function init() {
   state = await loadState();
   renderAll();
 
-  // Default due picker to +1 hour from now for fast entry
   const dueInput = document.getElementById("taskDue");
   if (dueInput) {
-    const d = new Date(Date.now() + 60 * 60 * 1000);
-    const pad = (n) => String(n).padStart(2, "0");
-    dueInput.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    dueInput.value = toLocalInputValue(new Date(Date.now() + 60 * 60 * 1000).toISOString());
   }
 
-  // View tabs
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
 
-  // Filter chips
   document.querySelectorAll(".chip").forEach((btn) => {
     btn.addEventListener("click", () => {
       activeFilter = btn.dataset.filter;
@@ -321,7 +412,16 @@ async function init() {
     });
   });
 
-  // Add task
+  document.getElementById("taskSearch").addEventListener("input", (e) => {
+    searchQuery = e.target.value;
+    renderTasks();
+  });
+
+  document.getElementById("filterTag").addEventListener("change", (e) => {
+    filterTag = e.target.value;
+    renderTasks();
+  });
+
   document.getElementById("addTaskForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const title = document.getElementById("taskTitle").value.trim();
@@ -332,6 +432,7 @@ async function init() {
       title,
       tag: document.getElementById("taskTag").value,
       priority: document.getElementById("taskPriority").value,
+      recurrence: normalizeRecurrence(document.getElementById("taskRecurrence").value),
       estMinutes: Math.max(5, Math.min(240, Number(document.getElementById("taskEst").value) || 25)),
       dueAt: dueRaw ? new Date(dueRaw).toISOString() : null,
       url: normalizeUrl(document.getElementById("taskUrl").value),
@@ -348,8 +449,34 @@ async function init() {
     renderAll();
   });
 
-  // Task actions delegation
-  document.getElementById("taskList").addEventListener("click", async (e) => {
+  const taskListEl = document.getElementById("taskList");
+  taskListEl.addEventListener("submit", async (e) => {
+    const form = e.target.closest("form[data-edit-id]");
+    if (!form) return;
+    e.preventDefault();
+    const id = form.dataset.editId;
+    try {
+      const fd = new FormData(form);
+      const dueRaw = String(fd.get("dueAt") || "").trim();
+      const cleanPatch = sanitizeTaskPatch({
+        title: fd.get("title"),
+        tag: fd.get("tag"),
+        priority: fd.get("priority"),
+        recurrence: fd.get("recurrence"),
+        estMinutes: fd.get("estMinutes"),
+        dueAt: dueRaw ? new Date(dueRaw).toISOString() : null,
+        url: fd.get("url"),
+      });
+      const tasks = state.tasks.map((t) => (t.id === id ? { ...t, ...cleanPatch } : t));
+      state = await saveState({ tasks });
+      editingTaskId = null;
+      renderAll();
+    } catch (err) {
+      showError(err.message || "Invalid task details.");
+    }
+  });
+
+  taskListEl.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-action]");
     if (!btn) return;
     const action = btn.dataset.action;
@@ -357,20 +484,39 @@ async function init() {
     const now = Date.now();
 
     if (action === "toggle") {
-      const tasks = state.tasks.map((t) =>
-        t.id === id ? { ...t, completed: !t.completed, completedAt: !t.completed ? now : null } : t
-      );
+      const { tasks, spawned } = completeTaskWithRecurrence(state.tasks, id, now);
       const patch = { tasks };
       if (state.activeFocus && state.activeFocus.taskId === id) {
         patch.activeFocus = null;
       }
       state = await saveState(patch);
       renderAll();
+      if (spawned) {
+        const toast = document.getElementById("undoToast");
+        document.getElementById("toastText").textContent = `Scheduled next ${spawned.recurrence} task`;
+        document.getElementById("btnUndo").hidden = true;
+        toast.hidden = false;
+        setTimeout(() => {
+          toast.hidden = true;
+          document.getElementById("btnUndo").hidden = false;
+        }, 2800);
+      }
+    } else if (action === "edit") {
+      editingTaskId = id;
+      renderTasks();
+    } else if (action === "cancel-edit") {
+      editingTaskId = null;
+      renderTasks();
     } else if (action === "delete") {
+      const idx = state.tasks.findIndex((t) => t.id === id);
+      if (idx === -1) return;
+      const removed = state.tasks[idx];
       const tasks = state.tasks.filter((t) => t.id !== id);
       const patch = { tasks };
       if (state.activeFocus && state.activeFocus.taskId === id) patch.activeFocus = null;
       state = await saveState(patch);
+      document.getElementById("btnUndo").hidden = false;
+      showUndoToast(`Deleted "${removed.title.slice(0, 26)}"`, removed, idx);
       renderAll();
     } else if (action === "snooze") {
       const tasks = state.tasks.map((t) => (t.id === id ? snoozeTask(t, 15, now) : t));
@@ -392,18 +538,27 @@ async function init() {
     }
   });
 
-  // Focus banner controls
+  document.getElementById("btnUndo").addEventListener("click", async () => {
+    if (!lastDeleted) return;
+    const restored = [...state.tasks];
+    restored.splice(Math.min(lastDeleted.index, restored.length), 0, lastDeleted.task);
+    lastDeleted = null;
+    if (undoTimer) clearTimeout(undoTimer);
+    document.getElementById("undoToast").hidden = true;
+    state = await saveState({ tasks: restored });
+    renderAll();
+  });
+
   document.getElementById("btnStopFocus").addEventListener("click", async () => {
-    if (state.activeFocus) {
-      const elapsedSec = Math.max(0, Math.round((Date.now() - state.activeFocus.startedAt) / 1000));
-      const todayKey = localDateKey();
-      const focusLog = { ...(state.focusLog || {}) };
-      if (elapsedSec >= 30) {
-        focusLog[todayKey] = (focusLog[todayKey] || 0) + elapsedSec;
-      }
-      state = await saveState({ activeFocus: null, focusLog });
-      renderAll();
+    if (!state.activeFocus) return;
+    const elapsedSec = Math.max(0, Math.round((Date.now() - state.activeFocus.startedAt) / 1000));
+    const todayKey = localDateKey();
+    const focusLog = { ...(state.focusLog || {}) };
+    if (elapsedSec >= 30) {
+      focusLog[todayKey] = (focusLog[todayKey] || 0) + elapsedSec;
     }
+    state = await saveState({ activeFocus: null, focusLog });
+    renderAll();
   });
 
   document.getElementById("btnFinishFocus").addEventListener("click", async () => {
@@ -413,14 +568,11 @@ async function init() {
     const todayKey = localDateKey();
     const focusLog = { ...(state.focusLog || {}) };
     focusLog[todayKey] = (focusLog[todayKey] || 0) + elapsedSec;
-    const tasks = state.tasks.map((t) =>
-      t.id === f.taskId ? { ...t, completed: true, completedAt: Date.now() } : t
-    );
+    const { tasks } = completeTaskWithRecurrence(state.tasks, f.taskId, Date.now());
     state = await saveState({ activeFocus: null, focusLog, tasks });
     renderAll();
   });
 
-  // Guard settings
   document.getElementById("btnSaveGuard").addEventListener("click", async () => {
     const sites = document
       .getElementById("distractList")
@@ -434,16 +586,19 @@ async function init() {
     };
     state = await saveState({ settings });
     const msg = document.getElementById("guardSavedMsg");
-    msg.textContent = "Saved!";
-    setTimeout(() => { msg.textContent = ""; }, 1800);
+    msg.textContent = "Saved";
+    setTimeout(() => {
+      msg.textContent = "";
+    }, 1800);
   });
 
   document.getElementById("btnExport").addEventListener("click", () => {
     const payload = {
+      schemaVersion: SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       tasks: state.tasks,
       focusLog: state.focusLog,
-      distractionSites: state.settings?.distractionSites || DEFAULT_DISTRACTIONS,
+      distractionSites: state.settings.distractionSites || DEFAULT_DISTRACTIONS,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
@@ -466,7 +621,7 @@ async function init() {
       });
       renderAll();
     } catch (err) {
-      alert(err.message || "Could not import backup JSON.");
+      showError(err.message || "Could not import backup JSON.");
     } finally {
       e.target.value = "";
     }
@@ -478,7 +633,6 @@ async function init() {
     renderAll();
   });
 
-  // Live 1-second timer tick for countdown & due labels
   if (tickTimer) clearInterval(tickTimer);
   tickTimer = setInterval(async () => {
     if (state.activeFocus && state.activeFocus.endsAt <= Date.now() && !IS_EXTENSION) {

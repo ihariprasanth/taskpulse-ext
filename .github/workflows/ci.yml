@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -16,11 +17,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate manifest.json
-        run: python -c "import json; m=json.load(open('manifest.json')); assert m['manifest_version']==3; assert m['name'] and m['background']['service_worker']"
+      - name: Validate manifest.json and version alignment
+        run: python -c "import json; m=json.load(open('manifest.json')); p=json.load(open('package.json')); assert m['manifest_version']==3; assert m['version']==p['version']; assert 'commands' in m"
       - name: Syntax check JS modules
         run: node --check src/core/task_logic.js && node --check background.js && node --check popup.js
       - name: Run unit tests
         run: node --test tests/task_logic.test.js
-      - name: Verify packaging script
+      - name: Verify production packaging and SHA-256
         run: python scripts/package_extension.py
+      - name: Upload extension artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskpulse-extension
+          path: |
+            docs/taskpulse-extension.zip
+            docs/taskpulse-extension.zip.sha256
