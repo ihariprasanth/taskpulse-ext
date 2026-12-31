@@ -3,144 +3,215 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TaskPulse — Real-Time To-Do Monitor Chrome Extension</title>
-  <meta name="description" content="Manifest V3 Chrome Extension that monitors to-do tasks in real time with default Chrome UI, live badge counters, desktop alerts, focus timer, and local tab-drift warnings." />
+  <title>TaskPulse — Real-Time To-Do Monitor for Chrome</title>
+  <meta name="description" content="Production Manifest V3 Chrome Extension styled in exact Google Chrome Material You (CR23) system UI — recurring tasks, live badge counters, desktop alerts, focus timer, and local tab-drift guard." />
   <style>
     :root {
       color-scheme: light dark;
       --bg: #f8f9fa;
       --surface: #ffffff;
-      --surface-alt: #f1f3f4;
-      --border: #dadce0;
-      --text: #202124;
-      --muted: #5f6368;
-      --primary: #1a73e8;
-      --primary-hover: #1765cc;
+      --tonal: #f0f4f9;
+      --border: #dfe3e7;
+      --text: #1f1f1f;
+      --muted: #5e5e5e;
+      --primary: #0b57d0;
+      --primary-hover: #0842a0;
+      --primary-tonal: #c2e7ff;
+      --primary-tonal-ink: #001d35;
+      --shadow: 0 2px 8px rgba(60, 64, 67, 0.08), 0 1px 2px rgba(60, 64, 67, 0.04);
+      --shadow-lg: 0 12px 32px rgba(60, 64, 67, 0.14);
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #202124;
-        --surface: #292a2d;
-        --surface-alt: #35363a;
-        --border: #3c4043;
-        --text: #e8eaed;
-        --muted: #9aa0a6;
-        --primary: #8ab4f8;
-        --primary-hover: #aecbfa;
+        --bg: #18191b;
+        --surface: #28292a;
+        --tonal: #303134;
+        --border: #444746;
+        --text: #e3e3e3;
+        --muted: #b0b3b8;
+        --primary: #a8c7fa;
+        --primary-hover: #c2dbff;
+        --primary-tonal: #004a77;
+        --primary-tonal-ink: #c2e7ff;
+        --shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+        --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.45);
       }
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      font-family: "Google Sans", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 20px 56px; }
-    .hero { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 28px; align-items: start; }
-    @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
-    .pill {
-      display: inline-block; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 500;
-      background: var(--surface-alt); border: 1px solid var(--border); color: var(--muted); margin-bottom: 12px;
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding: 12px 20px;
     }
-    h1 { font-size: clamp(1.75rem, 3.4vw, 2.4rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
-    .lead { color: var(--muted); font-size: 0.95rem; margin: 12px 0 20px; max-width: 540px; }
-    .cta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand-row { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; text-decoration: none; color: var(--text); }
+    .brand-row img { width: 28px; height: 28px; border-radius: 7px; display: block; }
+    .nav-meta { display: flex; align-items: center; gap: 14px; font-size: 13px; }
+    .nav-meta a { color: var(--muted); text-decoration: none; font-weight: 500; }
+    .nav-meta a:hover { color: var(--primary); }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 34px 20px 60px; }
+    .hero { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 36px; align-items: start; }
+    @media (max-width: 920px) { .hero { grid-template-columns: 1fr; } }
+    .meta-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--primary-tonal); color: var(--primary-tonal-ink); margin-bottom: 16px;
+    }
+    h1 { font-size: clamp(2rem, 3.8vw, 2.75rem); font-weight: 700; letter-spacing: -0.025em; line-height: 1.12; }
+    .lead { color: var(--muted); font-size: 1rem; margin: 14px 0 22px; max-width: 540px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
     a.btn {
-      display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
-      padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 7px; text-decoration: none;
+      padding: 10px 20px; border-radius: 999px; font-size: 13.5px; font-weight: 600;
       border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      transition: background 140ms ease, transform 120ms ease;
     }
-    a.btn:hover { border-color: var(--primary); }
-    a.btn.primary { background: var(--primary); border-color: var(--primary); color: #ffffff; }
-    @media (prefers-color-scheme: dark) { a.btn.primary { color: #202124; } }
+    a.btn:hover { background: var(--tonal); }
+    a.btn.primary { background: var(--primary); border-color: var(--primary); color: #ffffff; box-shadow: var(--shadow); }
+    @media (prefers-color-scheme: dark) { a.btn.primary { color: #062e6f; } }
     a.btn.primary:hover { background: var(--primary-hover); }
-    .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .store-strip {
+      display: flex; flex-wrap: wrap; gap: 10px 18px; font-size: 12px; color: var(--muted);
+      padding: 12px 0 22px; border-bottom: 1px solid var(--border); margin-bottom: 22px;
+    }
+    .store-strip strong { color: var(--text); }
+    .features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     @media (max-width: 540px) { .features { grid-template-columns: 1fr; } }
-    .feat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
-    .feat h3 { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
-    .feat p { font-size: 12px; color: var(--muted); }
+    .feat {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 15px 16px;
+      box-shadow: var(--shadow);
+    }
+    .feat h3 { font-size: 13.5px; font-weight: 600; margin-bottom: 4px; }
+    .feat p { font-size: 12.2px; color: var(--muted); }
     .demo-shell {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 18px;
       overflow: hidden;
+      box-shadow: var(--shadow-lg);
     }
-    .demo-bar {
-      padding: 8px 12px; background: var(--surface-alt); border-bottom: 1px solid var(--border);
+    .chrome-toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 14px; background: var(--tonal); border-bottom: 1px solid var(--border);
       font-size: 12px; color: var(--muted); font-weight: 500;
     }
-    iframe.demo-frame { display: block; width: 100%; height: 590px; border: 0; background: var(--surface); }
-    .install-card {
-      margin-top: 28px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px 20px;
+    .chrome-chip {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); font-size: 11.5px; font-weight: 600;
     }
-    .install-card h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 10px; }
-    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .chrome-chip img { width: 14px; height: 14px; border-radius: 3px; }
+    iframe.demo-frame { display: block; width: 100%; height: 610px; border: 0; background: var(--bg); }
+    .install-card {
+      margin-top: 34px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 22px 24px; box-shadow: var(--shadow);
+    }
+    .install-card h2 { font-size: 1.15rem; font-weight: 600; margin-bottom: 12px; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
     @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
-    .step { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 6px; padding: 12px; font-size: 12.5px; }
-    .step strong { display: block; margin-bottom: 4px; }
-    code { background: var(--surface); border: 1px solid var(--border); padding: 1px 5px; border-radius: 4px; font-size: 11.5px; }
-    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 28px; }
-    footer a { color: var(--primary); }
+    .step { background: var(--tonal); border-radius: 14px; padding: 14px 16px; font-size: 13px; }
+    .step strong { display: block; margin-bottom: 4px; color: var(--primary); }
+    code { background: var(--surface); border: 1px solid var(--border); padding: 1px 6px; border-radius: 5px; font-size: 11.5px; }
+    footer { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 32px; }
+    footer a { color: var(--primary); text-decoration: none; font-weight: 500; }
+    footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand-row" href="./">
+        <img src="./app/icons/icon128.png" alt="TaskPulse icon" />
+        <span>TaskPulse</span>
+      </a>
+      <nav class="nav-meta">
+        <a href="https://github.com/ihariprasanth/taskpulse-ext/releases/latest">Release v1.1.0</a>
+        <a href="https://github.com/ihariprasanth/taskpulse-ext/blob/main/PRIVACY.md">Privacy</a>
+        <a href="https://github.com/ihariprasanth/taskpulse-ext">GitHub</a>
+        <a href="https://ihariprasanth.github.io/">Portfolio</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
     <section class="hero">
       <div>
-        <div class="pill">Chrome Extension · Manifest V3 · v1.1.0 · Default System UI</div>
-        <h1>TaskPulse — Real-Time To-Do Monitor</h1>
+        <div class="meta-pill">Chrome Refresh UI · Manifest V3 · v1.1.0</div>
+        <h1>Monitor every task right inside Chrome.</h1>
         <p class="lead">
-          Production-ready Chrome &amp; Edge extension built with standard native browser UI. Tracks recurring tasks, live toolbar badges, due/overdue alerts with <strong>Mark Done / Snooze 15m</strong>, inline editing, search, undo delete, and a local focus timer (shortcut: <code>Alt+Shift+T</code>).
+          <strong>TaskPulse</strong> looks and feels like it shipped with Google Chrome — recurring schedules, live toolbar badges, interactive due/overdue notifications, inline editing, search, undo delete, and a local focus timer (<code>Alt+Shift+T</code>).
         </p>
         <div class="cta">
-          <a class="btn primary" href="./taskpulse-extension.zip" download>Download v1.1.0 (.zip)</a>
+          <a class="btn primary" href="./taskpulse-extension.zip" download>Add to Chrome (.zip)</a>
           <a class="btn" href="https://github.com/ihariprasanth/taskpulse-ext/releases/latest">Release Notes</a>
-          <a class="btn" href="https://github.com/ihariprasanth/taskpulse-ext">GitHub Repo</a>
+          <a class="btn" href="https://github.com/ihariprasanth/taskpulse-ext">Source Code</a>
+        </div>
+        <div class="store-strip">
+          <span><strong>Version:</strong> 1.1.0</span>
+          <span><strong>Size:</strong> 29.6 KB</span>
+          <span><strong>Privacy:</strong> 100% On-Device</span>
+          <span><strong>License:</strong> MIT</span>
         </div>
         <div class="features">
           <div class="feat">
-            <h3>Live Toolbar Badge</h3>
-            <p>Shows overdue count, due-soon count, or active Focus countdown right on the extension icon.</p>
+            <h3>Exact Chrome CR23 Look</h3>
+            <p>Native Material You rounded cards, Google Tasks circular checkboxes, and automatic light/dark scheme.</p>
           </div>
           <div class="feat">
-            <h3>Desktop Alerts</h3>
-            <p>Native Chrome notifications via <code>chrome.alarms</code> with <strong>Mark Done</strong> and <strong>Snooze 15m</strong> buttons.</p>
+            <h3>Recurring Tasks</h3>
+            <p>Daily, Weekdays (skips weekends), and Weekly schedules auto-spawn the next occurrence when completed.</p>
           </div>
           <div class="feat">
-            <h3>Local Focus Guard</h3>
-            <p>Optional on-device tab check warns if you open distraction sites while focusing.</p>
+            <h3>Live Alerts &amp; Badge</h3>
+            <p>Background <code>chrome.alarms</code> updates toolbar badge counts and sends Done / Snooze 15m alerts.</p>
           </div>
           <div class="feat">
-            <h3>Stats &amp; Backup</h3>
-            <p>Completion ring, streak, focus minutes today, 7-day bars, and JSON export/import.</p>
+            <h3>Focus Guard &amp; Stats</h3>
+            <p>Optional on-device tab-drift warnings, 7-day completion bars, streak counter, and JSON backup.</p>
           </div>
         </div>
       </div>
 
       <div class="demo-shell">
-        <div class="demo-bar">TaskPulse Extension Popup Preview (default Chrome UI)</div>
-        <iframe class="demo-frame" src="./app/popup.html" title="TaskPulse interactive popup preview"></iframe>
+        <div class="chrome-toolbar">
+          <span class="chrome-chip"><img src="./app/icons/icon128.png" alt="" />TaskPulse</span>
+          <span>Live interactive popup preview</span>
+        </div>
+        <iframe class="demo-frame" src="./app/popup.html" title="TaskPulse interactive Chrome popup preview"></iframe>
       </div>
     </section>
 
     <section class="install-card">
       <h2>Install in Chrome / Edge</h2>
       <div class="steps">
-        <div class="step"><strong>1. Download &amp; Unzip</strong>Click <strong>Download Extension (.zip)</strong> and extract it to a folder.</div>
-        <div class="step"><strong>2. Open Extensions</strong>Visit <code>chrome://extensions</code> (or <code>edge://extensions</code>) and enable <strong>Developer mode</strong>.</div>
-        <div class="step"><strong>3. Load Unpacked</strong>Click <strong>Load unpacked</strong>, select the extracted folder, and pin <strong>TaskPulse</strong>.</div>
+        <div class="step"><strong>1. Download &amp; Unzip</strong>Click <strong>Add to Chrome (.zip)</strong> above and extract the archive to a folder.</div>
+        <div class="step"><strong>2. Enable Developer Mode</strong>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>) and toggle <strong>Developer mode</strong> ON.</div>
+        <div class="step"><strong>3. Load Unpacked</strong>Click <strong>Load unpacked</strong>, select the extracted folder, and press <code>Alt+Shift+T</code> anytime.</div>
       </div>
     </section>
 
     <footer>
       MIT License · Zero tracking ·
-      <a href="./taskpulse-extension.zip.sha256">SHA-256</a> ·
-      <a href="https://github.com/ihariprasanth/taskpulse-ext/blob/main/PRIVACY.md">Privacy</a> ·
-      <a href="https://github.com/ihariprasanth/taskpulse-ext/blob/main/CONTRIBUTING.md">Contributing</a> ·
-      <a href="https://ihariprasanth.github.io/">Portfolio</a>
+      <a href="./taskpulse-extension.zip.sha256">SHA-256 Checksum</a> ·
+      <a href="https://github.com/ihariprasanth/taskpulse-ext/blob/main/PRIVACY.md">Privacy Policy</a> ·
+      <a href="https://github.com/ihariprasanth/taskpulse-ext/blob/main/CONTRIBUTING.md">Contributing</a>
     </footer>
-  </div>
+  </main>
 </body>
 </html>
